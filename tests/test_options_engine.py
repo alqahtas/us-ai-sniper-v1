@@ -39,6 +39,11 @@ class OptionsEngineTests(unittest.TestCase):
                      quote(open_interest=0), quote(delta=float("nan"))):
             self.assertIsNone(evaluate_candidate(item, forecast(), risk_budget=5000))
 
+    def test_frozen_delayed_and_stale_quotes_are_rejected(self):
+        self.assertIsNone(evaluate_candidate(quote(market_data_status="FROZEN"), forecast(), risk_budget=5000))
+        self.assertIsNone(evaluate_candidate(quote(market_data_status="DELAYED"), forecast(), risk_budget=5000))
+        self.assertIsNone(evaluate_candidate(quote(quote_age_seconds=31), forecast(), risk_budget=5000))
+
     def test_risk_budget_must_cover_one_contract(self):
         self.assertIsNone(evaluate_candidate(quote(), forecast(), risk_budget=100))
 
