@@ -25,6 +25,8 @@ class OptionQuote:
     implied_volatility: float
     multiplier: int = 100
     fees_per_contract: float = 0.0
+    market_data_status: str = "REALTIME"
+    quote_age_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ def evaluate_candidate(quote: OptionQuote, forecast: MarkovForecast, *,
     if not all(isfinite(x) for x in values) or quote.strike <= 0 or quote.bid <= 0:
         return None
     if quote.ask < quote.bid or quote.ask <= 0 or quote.multiplier <= 0 or quote.fees_per_contract < 0:
+        return None
+    if quote.market_data_status != "REALTIME" or not isfinite(quote.quote_age_seconds) or not 0 <= quote.quote_age_seconds <= 30:
         return None
     if quote.right not in {"C", "P"} or quote.volume < min_volume or quote.open_interest < min_open_interest:
         return None
