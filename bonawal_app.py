@@ -1,5 +1,5 @@
 """Private, read-only prototype. No broker or order routes."""
-import os, json, hmac, threading, urllib.request
+import os, json, hmac, threading, urllib.request, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROLES = [
@@ -14,6 +14,8 @@ ROLES = [
 ("operations","مراقب التشغيل","Check data freshness and missing sources."),
 ("manager","المدير العام","Summarize previous reports, disagreements and blockers; no trade authorization.")]
 LOCK = threading.Lock()
+LATEST = None
+LAST_ATTEMPT = 0
 PAGE = "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>BoNawal Quant AI</title><style>body{font:17px system-ui;background:#101820;color:#eee;max-width:800px;margin:auto;padding:24px}input,textarea,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border-radius:8px;font:inherit}article{background:#20303c;padding:16px;margin:12px 0;border-radius:12px;white-space:pre-wrap}button{background:#83d9bc;color:#10201a;border:0}small{color:#bbb}</style><h1>BoNawal Quant AI</h1><p>غرفة الاجتماعات — السيولة أولاً</p><small>بحث فقط. لا تداول حقيقي. البيانات المتاحة عينة سيولة وليست بثاً لحظياً.</small><input id=\"token\" type=\"password\" placeholder=\"رمز الدخول\"><textarea id=\"q\">أبديت</textarea><button id=\"go\">بدء الاجتماع</button><p id=\"status\"></p><main id=\"reports\"></main><script>const el=id=>document.getElementById(id);el('go').onclick=async()=>{el('go').disabled=true;el('status').textContent='جاري الاجتماع...';el('reports').replaceChildren();try{const r=await fetch('/meeting',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+el('token').value},body:JSON.stringify({question:el('q').value})});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();for(const x of d.reports){const a=document.createElement('article');const h=document.createElement('strong');h.textContent=x.name;a.append(h,document.createElement('br'),document.createTextNode(x.report));el('reports').append(a)}el('status').textContent='اكتمل الاجتماع'}catch(e){el('status').textContent='تعذر الاجتماع: '+e.message}finally{el('go').disabled=false}};</script></html>"
 def request_json(url,key,payload=None):
     data=None if payload is None else json.dumps(payload).encode()
@@ -43,10 +45,15 @@ class Handler(BaseHTTPRequestHandler):
         body=json.dumps(data,ensure_ascii=False).encode() if kind=="application/json" else data.encode()
         self.send_response(status); self.send_header("Content-Type",kind+"; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
+        if self.path=="/latest":
+            token=os.environ.get("BONAWAL_ACCESS_TOKEN","")
+            if len(token)<32 or not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token): return self.send(401,{"error":"unauthorized"})
+            return self.send(200,LATEST or {"status":"no report"})
         if self.path=="/health": self.send(200,{"status":"ok","mode":"research_only","live_trading":False})
         elif self.path=="/": self.send(200,PAGE,"text/html")
         else: self.send(404,{"error":"not found"})
     def do_POST(self):
+        global LATEST, LAST_ATTEMPT
         if self.path!="/meeting": return self.send(404,{"error":"not found"})
         token=os.environ.get("BONAWAL_ACCESS_TOKEN","")
         if len(token)<32 or not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token): return self.send(401,{"error":"unauthorized"})
@@ -56,8 +63,20 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=4096: return self.send(400,{"error":"invalid size"})
             question=json.loads(self.rfile.read(n)).get("question","")
             if not isinstance(question,str) or not 0<len(question)<=1000: return self.send(400,{"error":"invalid question"})
-            self.send(200,{"reports":meeting(question),"mode":"research_only"})
+            if time.monotonic()-LAST_ATTEMPT<120 and LAST_ATTEMPT: return self.send(429,{"error":"cooldown"})
+            LAST_ATTEMPT=time.monotonic()
+            LATEST={"reports":meeting(question),"mode":"research_only","timestamp":time.time()}
+            self.send(200,LATEST)
         except Exception: self.send(503,{"error":"meeting unavailable"})
         finally: LOCK.release()
 if __name__=="__main__":
+    def startup():
+        global LATEST, LAST_ATTEMPT
+        with LOCK:
+            LAST_ATTEMPT=time.monotonic()
+            try:
+                LATEST={"reports":meeting("أبديت: السيولة أولاً، حدد الأدلة والبيانات الناقصة"),"mode":"research_only","timestamp":time.time()}
+                print("Startup meeting success: 10 roles",flush=True)
+            except Exception as exc: print("Startup meeting failed: "+type(exc).__name__,flush=True)
+    if os.environ.get("BONAWAL_STARTUP_MEETING")=="1": threading.Thread(target=startup,daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
