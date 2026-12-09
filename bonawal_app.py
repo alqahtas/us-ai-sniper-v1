@@ -14,6 +14,7 @@ ROLES = [
 ("operations","مراقب التشغيل","Check data freshness and missing sources."),
 ("manager","المدير العام","Summarize previous reports, disagreements and blockers; no trade authorization.")]
 LOCK = threading.Lock()
+PAGE = "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>BoNawal Quant AI</title><style>body{font:17px system-ui;background:#101820;color:#eee;max-width:800px;margin:auto;padding:24px}input,textarea,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border-radius:8px;font:inherit}article{background:#20303c;padding:16px;margin:12px 0;border-radius:12px;white-space:pre-wrap}button{background:#83d9bc;color:#10201a;border:0}small{color:#bbb}</style><h1>BoNawal Quant AI</h1><p>غرفة الاجتماعات — السيولة أولاً</p><small>بحث فقط. لا تداول حقيقي. البيانات المتاحة عينة سيولة وليست بثاً لحظياً.</small><input id=\"token\" type=\"password\" placeholder=\"رمز الدخول\"><textarea id=\"q\">أبديت</textarea><button id=\"go\">بدء الاجتماع</button><p id=\"status\"></p><main id=\"reports\"></main><script>const el=id=>document.getElementById(id);el('go').onclick=async()=>{el('go').disabled=true;el('status').textContent='جاري الاجتماع...';el('reports').replaceChildren();try{const r=await fetch('/meeting',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+el('token').value},body:JSON.stringify({question:el('q').value})});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();for(const x of d.reports){const a=document.createElement('article');const h=document.createElement('strong');h.textContent=x.name;a.append(h,document.createElement('br'),document.createTextNode(x.report));el('reports').append(a)}el('status').textContent='اكتمل الاجتماع'}catch(e){el('status').textContent='تعذر الاجتماع: '+e.message}finally{el('go').disabled=false}};</script></html>"
 def request_json(url,key,payload=None):
     data=None if payload is None else json.dumps(payload).encode()
     req=urllib.request.Request(url,data=data,headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
@@ -43,6 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header("Content-Type",kind+"; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         if self.path=="/health": self.send(200,{"status":"ok","mode":"research_only","live_trading":False})
+        elif self.path=="/": self.send(200,PAGE,"text/html")
         else: self.send(404,{"error":"not found"})
     def do_POST(self):
         if self.path!="/meeting": return self.send(404,{"error":"not found"})
