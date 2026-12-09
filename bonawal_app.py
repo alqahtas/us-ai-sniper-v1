@@ -1,5 +1,6 @@
 """Private, read-only prototype. No broker or order routes."""
 import os, json, hmac, threading, urllib.request, time
+from bonawal_store import save_report, latest_report
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROLES = [
@@ -48,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=="/latest":
             token=os.environ.get("BONAWAL_ACCESS_TOKEN","")
             if len(token)<32 or not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+token): return self.send(401,{"error":"unauthorized"})
-            return self.send(200,LATEST or {"status":"no report"})
+            return self.send(200,LATEST or latest_report() or {"status":"no report"})
         if self.path=="/health": self.send(200,{"status":"ok","mode":"research_only","live_trading":False})
         elif self.path=="/": self.send(200,PAGE,"text/html")
         else: self.send(404,{"error":"not found"})
@@ -66,6 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             if time.monotonic()-LAST_ATTEMPT<120 and LAST_ATTEMPT: return self.send(429,{"error":"cooldown"})
             LAST_ATTEMPT=time.monotonic()
             LATEST={"reports":meeting(question),"mode":"research_only","timestamp":time.time()}
+            save_report(LATEST)
             self.send(200,LATEST)
         except Exception: self.send(503,{"error":"meeting unavailable"})
         finally: LOCK.release()
@@ -76,6 +78,7 @@ if __name__=="__main__":
             LAST_ATTEMPT=time.monotonic()
             try:
                 LATEST={"reports":meeting("أبديت: السيولة أولاً، حدد الأدلة والبيانات الناقصة"),"mode":"research_only","timestamp":time.time()}
+                save_report(LATEST)
                 print("Startup meeting success: 10 roles",flush=True)
             except Exception as exc: print("Startup meeting failed: "+type(exc).__name__,flush=True)
     if os.environ.get("BONAWAL_STARTUP_MEETING")=="1": threading.Thread(target=startup,daemon=True).start()
