@@ -72,25 +72,21 @@ class StatusTests(unittest.TestCase):
     def test_status_endpoint_enforces_auth_and_serves_persisted_status(self):
         self.status.begin(['news'])
         self.status.completed('news')
-        server=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
-        thread=threading.Thread(target=server.serve_forever,daemon=True)
-        thread.start()
-        url='http://127.0.0.1:'+str(server.server_port)+'/team/status'
-        try:
-            with patch.dict(os.environ, {'BONAWAL_ACCESS_TOKEN':'a'*32}):
-                with self.assertRaises(urllib.error.HTTPError) as err:
-                    urllib.request.urlopen(url)
-                self.assertEqual(401,err.exception.code)
-                request=urllib.request.Request(url,headers={'Authorization':'Bearer '+'a'*32})
-                with urllib.request.urlopen(request) as res:
-                    body=json.load(res)
-                self.assertFalse(body['execution_enabled'])
-                self.assertEqual('completed',body['roles'][0]['state'])
-                self.assertFalse(body['scheduler_enabled'])
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
+        handler=object.__new__(app.Handler)
+        handler.path='/team/status'
+        handler.headers={}
+        replies=[]
+        handler.send=lambda status,data,kind='application/json':replies.append((status,data))
+        with patch.dict(os.environ, {'BONAWAL_ACCESS_TOKEN':'a'*32}):
+            handler.do_GET()
+            self.assertEqual(401,replies[-1][0])
+            handler.headers={'Authorization':'Bearer '+'a'*32}
+            handler.do_GET()
+        code,body=replies[-1]
+        self.assertEqual(200,code)
+        self.assertFalse(body['execution_enabled'])
+        self.assertEqual('completed',body['roles'][0]['state'])
+        self.assertFalse(body['scheduler_enabled'])
 
 
 if __name__=='__main__': unittest.main(verbosity=2)
