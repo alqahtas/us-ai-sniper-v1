@@ -7,6 +7,37 @@ from bonawal_status import TeamStatus
 
 
 class ProviderShapeTests(unittest.TestCase):
+    def test_output_budget_defaults_and_bounds(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(1500,app.model_output_budget())
+        for value in ['512','4096']:
+            with patch.dict(os.environ, {'BONAWAL_MAX_OUTPUT_TOKENS':value}):
+                self.assertEqual(int(value),app.model_output_budget())
+        for value in ['511','4097','0','-1','bad','1.5','']:
+            with self.subTest(value=value),patch.dict(os.environ, {'BONAWAL_MAX_OUTPUT_TOKENS':value}),self.assertRaises(app.ModelBudgetConfigurationError):
+                app.model_output_budget()
+
+    def test_output_budget_is_in_actual_model_payload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            status=TeamStatus(temp+'/test.sqlite')
+            payloads=[]
+            def fake(url,key,payload=None):
+                if payload is None:return [{'strike':'7000'}]
+                payloads.append(payload)
+                return {'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'دليل محدود'}]}]}
+            with patch.object(app,'STATUS',status),patch.dict(os.environ,{'OPENAI_API_KEY':'fake','UNUSUAL_WHALES_API_KEY':'fake','BONAWAL_MAX_OUTPUT_TOKENS':'1600'}):
+                self.assertEqual(10,len(app.meeting('test',fake)))
+            self.assertEqual(10,len(payloads))
+            self.assertTrue(all(x['max_output_tokens']==1600 for x in payloads))
+            self.assertTrue(all('at most 100 words' in x['instructions'] for x in payloads))
+
+    def test_invalid_budget_fails_before_paid_provider_calls(self):
+        from unittest.mock import Mock
+        fetch=Mock()
+        with patch.dict(os.environ,{'BONAWAL_MAX_OUTPUT_TOKENS':'9000'}),self.assertRaises(app.ModelBudgetConfigurationError):
+            app.meeting('test',fetch)
+        fetch.assert_not_called()
+
     def test_flow_accepts_envelope_and_direct_list(self):
         rows=[{'strike':'7000'}]
         self.assertEqual(rows,app.normalize_flow(rows))
