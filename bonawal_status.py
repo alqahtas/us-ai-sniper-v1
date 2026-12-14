@@ -49,3 +49,4 @@ class TeamStatus:
             effective = "stalled" if state == "running" and age > stale_after else state
             roles.append(dict(role=role, state=effective, recorded_state=state, updated_at=updated, age_seconds=age, stale=age>stale_after, error_type=detail))
         return dict(mode="research_only", execution_enabled=False, trigger="on_request_or_startup", scheduler_enabled=False, roles=roles)
+
