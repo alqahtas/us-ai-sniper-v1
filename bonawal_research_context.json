@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "as_of_riyadh": "2026-12-15",
+  "research_only": true,
+  "findings": [
+    {
+      "id": "gold_m1_time_exit_proxy",
+      "data": "Unverified provider M1 bid/ask Oct2024-Oct2026; NOT CFI ticks",
+      "rules": "One fixed translation: two M15 break candles, 25%body pullback/reclaim, nextM1open; .50lot assumed100oz perlot; net20USDtarget or5minute exit",
+      "reference_assumed_costs": "7USD roundtrip/lot and .05price slippage perfill",
+      "trades": 8943,
+      "win_percent": 53.74,
+      "average_win_usd": 19.709,
+      "average_loss_usd": 115.885,
+      "profit_factor": 0.198,
+      "conclusion": "All18 tested variants PF<1. Do not promote on winrate. Exact manual entry unconfirmed; no margin/stopout or500USD account simulation."
+    },
+    {
+      "id": "tokyo_m15",
+      "data": "TradingView CAPITALCOM SPX500 CFD;218complete sessions Feb-Dec2026",
+      "finding": "88.73%/93.37% edge retests are NOT trading winrates. Half-rangeRSI/H1 had12wins/17; last30% only3trades; already seen sample, not blind."
+    }
+  ],
+  "blocked": [
+    "No actual CFI tick replay or Windows MT5 connection yet",
+    "No independent news/candle source per modelrole",
+    "SQLite not on persistent mounted volume"
+  ],
+  "priority": "Collect point-in-time demo evidence; define and preregister entry/stop/spread criteria. Never claim75% proven."
+}

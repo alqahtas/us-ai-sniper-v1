@@ -11,3 +11,4 @@ def latest_report():
     with connect() as db:
         row=db.execute("SELECT payload FROM reports ORDER BY id DESC LIMIT 1").fetchone()
     return json.loads(row[0]) if row else None
+
